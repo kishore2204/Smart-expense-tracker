@@ -5,7 +5,7 @@ A Flutter expense tracking application that automatically parses SMS banking mes
 ## Features
 
 - **Automatic SMS Parsing**: Automatically extracts transaction details (amount, type, party, date/time) from bank SMS
-- **Manual Entry**: Add custom expenses with category and description
+- **Manual Entry**: Add custom expenses with 12+ categories (Food & Dining, Entertainment, Transport, Shopping, Bills & Utilities, Rent/Housing, Healthcare, Education, Income, Cashback, etc) and description
 - **Transaction Management**: Edit, delete, and categorize all transactions
 - **SQLite Database**: Persistent local storage with no cloud dependency
 - **Analytics Dashboard**: View spending by category for Today, This Week, and This Month
@@ -113,7 +113,7 @@ The backend API accepts SMS messages and extracts:
 - **Party**: Merchant/sender name using pattern matching
 - **Date & Time**: Converted from SMS timestamp
 
-Parsed SMS are automatically categorized (Food, Transport, Shopping, etc.) and stored in database.
+Parsed SMS are automatically categorized (Food & Dining, Transport, Shopping, Bills & Utilities, Healthcare, Education, Entertainment, Income, Cashback, etc.) and stored in database.
 
 ## Database Schema
 

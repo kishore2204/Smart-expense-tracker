@@ -646,14 +646,18 @@ String _categorizeTransaction(String merchant) {
 
 ### Available Categories
 
+- Unassigned (default)
 - Food & Dining
+- Entertainment
 - Transport
 - Shopping
-- Utilities
-- Entertainment
-- Health
+- Bills & Utilities
+- Rent / Housing
+- Healthcare
 - Education
-- Other
+- Income
+- Cashback
+- Others
 
 ### Customization
 
@@ -663,19 +667,23 @@ To add a new category:
 // Add merchant keyword check
 if (merchantLower.contains('gym') ||
     merchantLower.contains('fitness')) {
-  return 'Health & Fitness';
+  return 'Healthcare';
 }
 
 // Add to dropdown in dialog
 final _categories = [
+  'Unassigned',
   'Food & Dining',
+  'Entertainment',
   'Transport',
   'Shopping',
-  'Utilities',
-  'Entertainment',
-  'Health & Fitness',  // NEW
+  'Bills & Utilities',
+  'Rent / Housing',
+  'Healthcare',
   'Education',
-  'Other',
+  'Income',
+  'Cashback',
+  'Others',
 ];
 ```
 

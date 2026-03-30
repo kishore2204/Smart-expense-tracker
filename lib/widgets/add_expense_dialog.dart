@@ -23,7 +23,20 @@ class _AddExpenseDialogState extends State<AddExpenseDialog> {
   final TextEditingController merchantController = TextEditingController();
   String selectedCategory = 'Unassigned';
   String selectedType = 'debit';
-  final List<String> categories = ['Unassigned', 'Food', 'Travel', 'Shopping', 'Others'];
+  final List<String> categories = [
+    'Unassigned',
+    'Food & Dining',
+    'Entertainment',
+    'Transport',
+    'Shopping',
+    'Bills & Utilities',
+    'Rent / Housing',
+    'Healthcare',
+    'Education',
+    'Income',
+    'Cashback',
+    'Others',
+  ];
   final List<String> types = ['debit', 'credit'];
 
   @override

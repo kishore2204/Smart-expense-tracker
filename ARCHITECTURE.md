@@ -213,7 +213,7 @@ CREATE TABLE transactions (
     description TEXT,                -- Full context
     date TEXT NOT NULL,              -- YYYY-MM-DD
     time TEXT NOT NULL,              -- HH:MM:SS
-    category TEXT,                   -- 'Food & Dining'
+    category TEXT,                   -- 'Food & Dining', 'Entertainment', 'Transport', etc.
     source TEXT NOT NULL,            -- 'sms' or 'manual'
     timestamp INTEGER NOT NULL,      -- Unix ms timestamp
     sms_id TEXT,                     -- For duplicate detection

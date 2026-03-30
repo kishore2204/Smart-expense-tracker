@@ -158,12 +158,36 @@ group('Category Classification Tests', () {
     expect(category, equals('Transport'));
   });
 
-  test('Classify unknown as Other', () {
+  test('Classify Amazon as Shopping', () {
+    String merchant = 'Amazon';
+    
+    String category = _categorizeTransaction(merchant);
+    
+    expect(category, equals('Shopping'));
+  });
+
+  test('Classify Netflix as Entertainment', () {
+    String merchant = 'Netflix';
+    
+    String category = _categorizeTransaction(merchant);
+    
+    expect(category, equals('Entertainment'));
+  });
+
+  test('Classify Electricity as Bills & Utilities', () {
+    String merchant = 'Electricity';
+    
+    String category = _categorizeTransaction(merchant);
+    
+    expect(category, equals('Bills & Utilities'));
+  });
+
+  test('Classify unknown as Others', () {
     String merchant = 'UnknownMerchant123';
     
     String category = _categorizeTransaction(merchant);
     
-    expect(category, equals('Other'));
+    expect(category, equals('Others'));
   });
 
   test('Case-insensitive classification', () {
@@ -664,7 +688,7 @@ pytest test_main.py --watch
 - [ ] "Add Expense" button opens dialog
 - [ ] Amount field accepts numeric input
 - [ ] Type selector (Expense/Income) works
-- [ ] Category dropdown has all categories
+- [ ] Category dropdown shows all 12 categories (Unassigned, Food & Dining, Entertainment, Transport, Shopping, Bills & Utilities, Rent/Housing, Healthcare, Education, Income, Cashback, Others)
 - [ ] Save button adds transaction to list
 - [ ] Dialog closes after save
 - [ ] New transaction appears in list
