@@ -23,16 +23,9 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
 
   Future<void> _loadAnalyticsData() async {
     try {
-      // Debug: print all transactions
-      await DatabaseService.debugPrintAllTransactions();
-      
       final today = await DatabaseService.getSpendingByCategory(period: 'today');
       final week = await DatabaseService.getSpendingByCategory(period: 'week');
       final month = await DatabaseService.getSpendingByCategory(period: 'month');
-
-      print('📊 Today Spending: $today');
-      print('📊 Week Spending: $week');
-      print('📊 Month Spending: $month');
 
       if (!mounted) return;
       setState(() {
@@ -42,7 +35,6 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
         isLoading = false;
       });
     } catch (e) {
-      print('❌ Error loading analytics: $e');
       if (!mounted) return;
       setState(() => isLoading = false);
     }
@@ -178,7 +170,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                     if (index >= 0 && index < categories.length) {
                       final category = categories[index].key;
                       final display = category.length > 10
-                          ? '${category.substring(0, 10)}'
+                          ? category.substring(0, 10)
                           : category;
                       return Padding(
                         padding: const EdgeInsets.only(top: 12.0),
@@ -281,7 +273,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
               ],
             ),
           );
-        }).toList(),
+        }),
       ],
     );
   }
@@ -290,7 +282,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
     List<MapEntry<String, double>> categories,
   ) {
     const colors = [
-      const Color(0xFF9B88D4),
+      Color(0xFF9B88D4),
       Colors.blue,
       Colors.green,
       Colors.orange,

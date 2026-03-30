@@ -15,9 +15,6 @@ def parse_sms(data: dict):
     # Look for "Rs. X.XX" or "Rs X.XX" pattern specifically
     amount_match = re.search(r'Rs\.?\s*(\d+(?:\.\d+)?)', message)
     amount = float(amount_match.group(1)) if amount_match else 0
-    
-    print(f"📝 Parsing message: {message}")
-    print(f"💰 Extracted amount: {amount}")
 
     if "debited" in message.lower():
         txn_type = "debit"

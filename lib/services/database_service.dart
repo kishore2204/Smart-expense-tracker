@@ -41,7 +41,6 @@ class DatabaseService {
         sms_id TEXT
       )
     ''');
-    print('✓ Table created: $_tableName');
   }
 
   static Future<void> _upgradeDatabase(Database db, int oldVersion, int newVersion) async {
@@ -50,11 +49,8 @@ class DatabaseService {
       try {
         await db.execute('ALTER TABLE $_tableName ADD COLUMN description TEXT');
         print('✓ Added description column to existing table');
-      } catch (e) {
-        print('⚠️ Description column may already exist: $e');
-      }
+      } catch (e) {}
     }
-    print('Database upgraded from $oldVersion to $newVersion');
   }
 
   /// Insert a single transaction
@@ -71,7 +67,6 @@ class DatabaseService {
       batch.insert(_tableName, txn);
     }
     await batch.commit();
-    print('✓ Inserted ${transactions.length} transactions');
   }
 
   /// Get all transactions, ordered by timestamp descending (newest first)
@@ -184,7 +179,6 @@ class DatabaseService {
       where: 'id = ?',
       whereArgs: [id],
     );
-    print('✓ Updated transaction with ID: $id');
   }
 
   /// Delete a transaction by ID
@@ -194,7 +188,6 @@ class DatabaseService {
       where: 'id = ?',
       whereArgs: [id],
     );
-    print('✓ Deleted transaction with ID: $id');
   }
 
   /// Delete all transactions
@@ -244,10 +237,8 @@ class DatabaseService {
       final category = row['category'] as String? ?? 'Unassigned';
       final total = (row['total'] as num?)?.toDouble() ?? 0.0;
       spending[category] = total;
-      print('  - Category: $category, Total: $total');
     }
 
-    print('📊 Final spending map: $spending');
     return spending;
   }
 
@@ -286,15 +277,11 @@ class DatabaseService {
         'UPDATE $_tableName SET type = ? WHERE source = ? AND type = ?',
         ['debit', 'manual', 'credit'],
       );
-      print('✓ Fixed manual transaction types');
-    } catch (e) {
-      print('⚠️ Error fixing transaction types: $e');
-    }
+    } catch (e) {}
   }
 
   /// Close database
   static Future<void> closeDatabase() async {
     await _database.close();
-    print('✓ Database closed');
   }
 }

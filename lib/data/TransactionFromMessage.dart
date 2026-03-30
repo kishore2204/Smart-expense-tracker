@@ -20,16 +20,13 @@ class MessageScraper {
         print('✓ SMS permission GRANTED');
         return true;
       } else if (status.isDenied) {
-        print('✗ SMS permission DENIED by user');
         return false;
       } else if (status.isPermanentlyDenied) {
-        print('✗ SMS permission PERMANENTLY DENIED - Open app settings');
         openAppSettings();
         return false;
       }
       return false;
     } catch (e) {
-      print('✗ Error requesting SMS permission: $e');
       return false;
     }
   }
@@ -40,7 +37,6 @@ class MessageScraper {
       final status = await Permission.sms.status;
       return status.isGranted;
     } catch (e) {
-      print('✗ Error checking SMS permission: $e');
       return false;
     }
   }
@@ -50,8 +46,6 @@ class MessageScraper {
   /// Uses platform channel to read from device SMS database
   static Future<List<Map<String, dynamic>>> retrieveAllSMS() async {
     try {
-      print('📱 Reading SMS from device...');
-
       // Check if permission is granted
       final hasPermission = await hasSMSPermission();
       if (!hasPermission) {
@@ -64,7 +58,7 @@ class MessageScraper {
         final List<dynamic> result =
             await platform.invokeMethod('getSMS') as List<dynamic>;
 
-        print('✓ Found ${result.length} total SMS messages on device');
+
 
         // Convert to List<Map> format
         List<Map<String, dynamic>> messages = result
@@ -86,14 +80,12 @@ class MessageScraper {
 
         return messages;
       } on PlatformException catch (e) {
-        print('✗ Failed to read SMS from platform: ${e.message}');
-        print('⚠ Falling back to mock data for testing');
+
 
         // Fallback to mock data if platform channel fails
         return _getMockSMS();
       }
     } catch (e) {
-      print('✗ Error retrieving SMS: $e');
       return [];
     }
   }
@@ -137,15 +129,12 @@ class MessageScraper {
           'app_installation_ms',
           _appInstallationTime!.millisecondsSinceEpoch,
         );
-        print('✓ App installation time recorded (NEW): $_appInstallationTime');
       } else {
         // App already initialized before, restore the saved installation time
         _appInstallationTime =
             DateTime.fromMillisecondsSinceEpoch(stored);
-        print('✓ App installation time restored (EXISTING): $_appInstallationTime');
       }
     } catch (e) {
-      print('✗ Error initializing from storage: $e');
       _appInstallationTime = DateTime.now();
     }
   }
@@ -156,10 +145,7 @@ class MessageScraper {
       _appInstallationTime = time;
       final prefs = await SharedPreferences.getInstance();
       await prefs.setInt('app_installation_ms', time.millisecondsSinceEpoch);
-      print('✓ Installation time set to: $_appInstallationTime');
-    } catch (e) {
-      print('✗ Error setting installation time: $e');
-    }
+    } catch (e) {}
   }
 
   /// Gets the app installation time
@@ -173,7 +159,6 @@ class MessageScraper {
     List<Map<String, dynamic>> messages,
   ) {
     if (_appInstallationTime == null) {
-      print('⚠ Warning: Installation time not set!');
       return [];
     }
 
@@ -187,7 +172,6 @@ class MessageScraper {
             // Only include messages received after app installation
             return messageTime.isAfter(_appInstallationTime!);
           } catch (e) {
-            print('Error parsing timestamp: $e');
             return false;
           }
         })
