@@ -8,6 +8,8 @@ import '../widgets/add_expense_dialog.dart';
 import '../data/TransactionFromMessage.dart';
 import '../services/sms_storage_service.dart';
 import '../services/database_service.dart';
+import '../services/parsing_service.dart';
+import '../constants/category_constants.dart';
 import 'analytics_screen.dart';
 
 class ExpenseTrackerHome extends StatefulWidget {
@@ -34,18 +36,26 @@ class _ExpenseTrackerHomeState extends State<ExpenseTrackerHome> {
   Future<void> _loadTransactionsFromDatabase() async {
     try {
       final dbTxns = await DatabaseService.getTransactionsFromLastDays(2);
+      
+      // Normalize all categories to ensure they match dropdown values
+      // Create new list to avoid read-only error
+      final normalizedTxns = dbTxns.map((txn) {
+        final normalized = Map<String, dynamic>.from(txn);
+        normalized['category'] = CategoryConstants.normalize(txn['category']);
+        return normalized;
+      }).toList();
+      
       final today = await DatabaseService.getTotalSpentToday();
       final week = await DatabaseService.getTotalSpentThisWeek();
       
       if (!mounted) return;
       setState(() {
-        dbTransactions = dbTxns;
+        dbTransactions = normalizedTxns;
         todayTotal = today;
         weekTotal = week;
         isLoading = false;
       });
     } catch (e) {
-      print('❌ Error loading transactions from database: $e');
       if (!mounted) return;
       setState(() => isLoading = false);
     }
@@ -62,38 +72,65 @@ class _ExpenseTrackerHomeState extends State<ExpenseTrackerHome> {
   void _showAddExpenseDialog() {
     showDialog(
       context: context,
+      barrierDismissible: false,
       builder: (dialogContext) => AddExpenseDialog(
         onSave: (amount, category, description, merchant, type) async {
           try {
-            // Insert to database
-            await DatabaseService.insertTransaction({
+            // Validate amount
+            if (amount <= 0) {
+              throw Exception('Amount must be greater than 0');
+            }
+            if (merchant.isEmpty) {
+              throw Exception('Merchant name is required');
+            }
+
+            final transaction = {
               'type': type,
               'amount': amount,
               'party': merchant,
               'date': DateFormat('yyyy-MM-dd').format(DateTime.now()),
               'time': DateFormat('HH:mm:ss').format(DateTime.now()),
               'category': category,
+              'description': description,
               'source': 'manual',
               'timestamp': DateTime.now().millisecondsSinceEpoch,
-            });
+            };
 
-            // Close dialog
-            if (mounted) {
+            // Insert to database
+            final id = await DatabaseService.insertTransaction(transaction);
+
+            // Close the dialog using the correct context
+            if (mounted && dialogContext.mounted) {
               Navigator.pop(dialogContext);
             }
+
+            // Small delay to allow dialog to close before reloading UI
+            await Future.delayed(const Duration(milliseconds: 100));
 
             // Reload transactions from database
             await _loadTransactionsFromDatabase();
             
             if (!mounted) return;
             ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text('Transaction added successfully!')),
+              SnackBar(
+                content: const Text('Transaction added successfully'),
+                backgroundColor: Colors.green,
+                duration: const Duration(seconds: 2),
+                behavior: SnackBarBehavior.floating,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+              ),
             );
           } catch (e) {
-            print('❌ Error adding transaction: $e');
             if (!mounted) return;
+            
             ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(content: Text('Error: $e')),
+              SnackBar(
+                content: Text('Error: $e'),
+                backgroundColor: Colors.red,
+                duration: const Duration(seconds: 2),
+                behavior: SnackBarBehavior.floating,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+              ),
             );
           }
         },
@@ -132,15 +169,26 @@ class _ExpenseTrackerHomeState extends State<ExpenseTrackerHome> {
             
             if (!mounted) return;
             ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text('Transaction updated successfully!')),
+              SnackBar(
+                content: const Text('Transaction updated successfully'),
+                backgroundColor: Colors.green,
+                duration: const Duration(seconds: 2),
+                behavior: SnackBarBehavior.floating,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+              ),
             );
           } catch (e) {
-            print('❌ Error updating transaction: $e');
             if (!mounted) return;
             Navigator.pop(context);
             if (!mounted) return;
             ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(content: Text('Error: $e')),
+              SnackBar(
+                content: Text('Error: $e'),
+                backgroundColor: Colors.red,
+                duration: const Duration(seconds: 2),
+                behavior: SnackBarBehavior.floating,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+              ),
             );
           }
         },
@@ -148,49 +196,42 @@ class _ExpenseTrackerHomeState extends State<ExpenseTrackerHome> {
     );
   }
 
-  /// Parse loaded SMS through API and add to database
+  /// Parse loaded SMS through HYBRID system (API or Local fallback) and add to database
   Future<void> _parseSMSMessages(List<dynamic> smsMessages) async {
     try {
       int parsedCount = 0;
       
       for (var sms in smsMessages) {
         try {
-          print('🔄 Parsing SMS from ${sms['sender']}: ${sms['body'].substring(0, 50)}...');
-          
-          final response = await http.post(
-            Uri.parse('http://192.168.2.108:8000/parse_sms'),
-            headers: {'Content-Type': 'application/json'},
-            body: jsonEncode({
-              'body': sms['body'],
-              'timestamp': sms['timestamp'],
-            }),
-          ).timeout(const Duration(seconds: 10));
-
-          if (response.statusCode == 200) {
-            final parsed = jsonDecode(response.body);
-            
-            // Check if SMS already parsed
-            if (!(await DatabaseService.isSmsAlreadyParsed(sms['id'].toString()))) {
-              // Insert to database with default category if not provided
-              await DatabaseService.insertTransaction({
-                'type': parsed['type'],
-                'amount': (parsed['amount'] as num).toDouble(),
-                'party': parsed['party'],
-                'date': parsed['date'],
-                'time': parsed['time'],
-                'category': parsed['category'] ?? 'Others', // Default to 'Others' if API doesn't provide
-                'source': 'sms',
-                'timestamp': sms['timestamp'],
-                'sms_id': sms['id'].toString(),
-              });
-              parsedCount++;
-              print('✅ Parsed: ${parsed['party']} - ₹${parsed['amount']} (Category: ${parsed['category'] ?? 'Others'})');
-            } else {
-              print('⚠️ SMS already parsed: ${sms['id']}');
-            }
+          // Check if SMS already parsed
+          if (await DatabaseService.isSmsAlreadyParsed(sms['id'].toString())) {
+            continue;
           }
+          
+          // Use HYBRID parsing service (API or fallback to local)
+          final parsed = await ParsingService.parseTransaction(
+            body: sms['body'],
+            timestamp: sms['timestamp'].toString(),
+          );
+          
+          // Insert to database
+          await DatabaseService.insertTransaction({
+            'type': parsed['type'],
+            'amount': (parsed['amount'] as num).toDouble(),
+            'party': parsed['party'],
+            'date': parsed['date'],
+            'time': parsed['time'],
+            // Normalize category to ensure it matches dropdown values
+            'category': CategoryConstants.normalize(parsed['category'] ?? 'Others'),
+            'source': parsed['source'] ?? 'sms', // Track if API or local
+            'timestamp': sms['timestamp'],
+            'sms_id': sms['id'].toString(),
+          });
+          
+          parsedCount++;
+          
         } catch (e) {
-          print('⚠️ Failed to parse SMS: $e');
+          // Continue with next SMS on parse error
         }
       }
       
@@ -200,10 +241,15 @@ class _ExpenseTrackerHomeState extends State<ExpenseTrackerHome> {
       await _loadTransactionsFromDatabase();
       
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Parsed $parsedCount new SMS messages!')),
+        SnackBar(
+          content: Text('Parsed $parsedCount SMS messages'),
+          backgroundColor: Colors.green,
+          duration: const Duration(seconds: 2),
+          behavior: SnackBarBehavior.floating,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+        ),
       );
     } catch (e) {
-      print('❌ Error during parsing: $e');
     }
   }
 
@@ -246,14 +292,18 @@ class _ExpenseTrackerHomeState extends State<ExpenseTrackerHome> {
           .where((msg) => msg['status'] != 'processed')
           .toList();
 
-      print('📨 Total stored: ${storedMessages.length}, Unprocessed: ${unprocessedMessages.length}');
-
       if (!mounted) return;
       Navigator.pop(context);
 
       if (unprocessedMessages.isEmpty) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('No new SMS messages to process')),
+          SnackBar(
+            content: const Text('No new SMS messages to process'),
+            backgroundColor: Colors.grey,
+            duration: const Duration(seconds: 2),
+            behavior: SnackBarBehavior.floating,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+          ),
         );
         return;
       }
@@ -261,23 +311,26 @@ class _ExpenseTrackerHomeState extends State<ExpenseTrackerHome> {
       // Step 4: Parse unprocessed messages through API
       await _parseSMSMessages(unprocessedMessages);
       
-      // Step 4: Update lastReadTime to app installation time
+      // Step 5: Update lastReadTime to app installation time
       final pref = await SharedPreferences.getInstance();
       final appInstallTime = pref.getInt('appInstallationTime') ?? DateTime.now().millisecondsSinceEpoch;
       await pref.setInt('lastReadTime', appInstallTime);
-      print('⏱️ Updated lastReadTime to app installation time');
 
       // Step 6: Mark messages as processed
       final msgIds = unprocessedMessages.map((m) => m['id'].toString()).toList();
       await MessageScraper.markAsProcessed(msgIds);
-      print('✅ Marked ${unprocessedMessages.length} messages as processed');
 
     } catch (e) {
-      print('❌ Error: $e');
       if (!mounted) return;
       Navigator.pop(context);
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Error: $e')),
+        SnackBar(
+          content: Text('Error: $e'),
+          backgroundColor: Colors.red,
+          duration: const Duration(seconds: 2),
+          behavior: SnackBarBehavior.floating,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+        ),
       );
     }
   }
@@ -499,7 +552,8 @@ class _ExpenseTrackerHomeState extends State<ExpenseTrackerHome> {
                       itemBuilder: (context, index) {
                         final txn = dbTransactions[index];
                         final isDebit = txn['type'] == 'debit';
-                        final isSms = txn['source'] == 'sms';
+                        // SMS if source is NOT 'manual' (could be 'api', 'local', 'fallback', or 'sms')
+                        final isSms = txn['source'] != null && txn['source'] != 'manual';
                         
                         return GestureDetector(
                           onTap: () => _showEditTransactionDialog(txn),
@@ -614,7 +668,7 @@ class _ExpenseTrackerHomeState extends State<ExpenseTrackerHome> {
                                   ),
                                 ),
                                 const SizedBox(width: 20),
-                                // Amount
+                                // Amount and Delete Button
                                 Column(
                                   crossAxisAlignment: CrossAxisAlignment.end,
                                   children: [
@@ -624,6 +678,72 @@ class _ExpenseTrackerHomeState extends State<ExpenseTrackerHome> {
                                         fontSize: 18,
                                         fontWeight: FontWeight.bold,
                                         color: isDebit ? Colors.red.shade700 : Colors.green.shade700,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 8),
+                                    // Delete button
+                                    GestureDetector(
+                                      onTap: () {
+                                        showDialog(
+                                          context: context,
+                                          builder: (ctx) => AlertDialog(
+                                            title: const Text('Delete Transaction'),
+                                            content: const Text('Are you sure you want to delete this transaction?'),
+                                            actions: [
+                                              TextButton(
+                                                onPressed: () => Navigator.pop(ctx),
+                                                child: const Text('Cancel'),
+                                              ),
+                                              TextButton(
+                                                onPressed: () async {
+                                                  Navigator.pop(ctx);
+                                                  try {
+                                                    await DatabaseService.deleteTransaction(txn['id']);
+                                                    if (!mounted) return;
+                                                    ScaffoldMessenger.of(context).showSnackBar(
+                                                      SnackBar(
+                                                        content: const Text('Transaction deleted'),
+                                                        backgroundColor: Colors.red,
+                                                        duration: const Duration(seconds: 2),
+                                                        behavior: SnackBarBehavior.floating,
+                                                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                                                      ),
+                                                    );
+                                                    await _loadTransactionsFromDatabase();
+                                                  } catch (e) {
+                                                    if (!mounted) return;
+                                                    ScaffoldMessenger.of(context).showSnackBar(
+                                                      SnackBar(
+                                                        content: Text('Error: $e'),
+                                                        backgroundColor: Colors.red,
+                                                        duration: const Duration(seconds: 2),
+                                                        behavior: SnackBarBehavior.floating,
+                                                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                                                      ),
+                                                    );
+                                                  }
+                                                },
+                                                child: const Text('Delete', style: TextStyle(color: Colors.red)),
+                                              ),
+                                            ],
+                                          ),
+                                        );
+                                      },
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                        decoration: BoxDecoration(
+                                          color: Colors.red.shade50,
+                                          border: Border.all(color: Colors.red.shade300),
+                                          borderRadius: BorderRadius.circular(4),
+                                        ),
+                                        child: Text(
+                                          'Delete',
+                                          style: TextStyle(
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.w600,
+                                            color: Colors.red.shade700,
+                                          ),
+                                        ),
                                       ),
                                     ),
                                   ],

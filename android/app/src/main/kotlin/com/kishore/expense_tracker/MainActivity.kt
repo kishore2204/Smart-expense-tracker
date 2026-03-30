@@ -30,11 +30,12 @@ class MainActivity: FlutterActivity() {
 
         try {
             val contentResolver: ContentResolver = contentResolver
+            // Query SMS from SIM1 only (sim_id = 0)
             val cursor: Cursor? = contentResolver.query(
                 Uri.parse("content://sms/inbox"),
                 arrayOf("_id", "address", "body", "date"),
-                null,
-                null,
+                "sim_id = ?",  // Filter for SIM1 only
+                arrayOf("0"),  // SIM1 has id 0
                 "date DESC"
             )
 

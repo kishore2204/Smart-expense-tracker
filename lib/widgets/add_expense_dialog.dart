@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../constants/category_constants.dart';
 
 class AddExpenseDialog extends StatefulWidget {
   final Function(double amount, String category, String description,
@@ -23,20 +24,10 @@ class _AddExpenseDialogState extends State<AddExpenseDialog> {
   final TextEditingController merchantController = TextEditingController();
   String selectedCategory = 'Unassigned';
   String selectedType = 'debit';
-  final List<String> categories = [
-    'Unassigned',
-    'Food & Dining',
-    'Entertainment',
-    'Transport',
-    'Shopping',
-    'Bills & Utilities',
-    'Rent / Housing',
-    'Healthcare',
-    'Education',
-    'Income',
-    'Cashback',
-    'Others',
-  ];
+  bool isSaving = false;
+  
+  // Use shared categories list
+  List<String> get categories => CategoryConstants.categories;
   final List<String> types = ['debit', 'credit'];
 
   @override
@@ -47,7 +38,12 @@ class _AddExpenseDialogState extends State<AddExpenseDialog> {
       amountController.text = (widget.transactionData!['amount'] ?? 0).toString();
       merchantController.text = widget.transactionData!['party'] ?? '';
       descriptionController.text = widget.transactionData!['description'] ?? '';
-      selectedCategory = widget.transactionData!['category'] ?? 'Unassigned';
+      // Normalize category to ensure it matches dropdown values
+      selectedCategory = CategoryConstants.normalize(
+        widget.transactionData!['category'] ?? 'Unassigned'
+      );
+      // Set type from transaction data (debit/credit)
+      selectedType = widget.transactionData!['type'] ?? 'debit';
     }
   }
 
@@ -144,30 +140,75 @@ class _AddExpenseDialogState extends State<AddExpenseDialog> {
       ),
       actions: [
         TextButton(
-          onPressed: () => Navigator.pop(context),
+          onPressed: isSaving ? null : () => Navigator.pop(context),
           child: const Text('Cancel'),
         ),
         ElevatedButton(
-          onPressed: () {
-            if (amountController.text.isNotEmpty &&
-                merchantController.text.isNotEmpty) {
-              widget.onSave(
+          onPressed: isSaving 
+            ? null 
+            : () async {
+            if (amountController.text.isEmpty ||
+                merchantController.text.isEmpty) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  content: Text('Please fill in all required fields'),
+                ),
+              );
+              return;
+            }
+
+            // Validate amount
+            try {
+              double.parse(amountController.text);
+            } catch (e) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  content: Text('Please enter a valid amount'),
+                ),
+              );
+              return;
+            }
+
+            setState(() => isSaving = true);
+
+            try {
+              // Call parent's async onSave and wait for it
+              await widget.onSave(
                 double.parse(amountController.text),
                 selectedCategory,
                 descriptionController.text,
                 merchantController.text,
                 selectedType,
               );
-              // Don't close here - let parent handle it
-            } else {
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text('Please fill in all required fields'),
-                ),
-              );
+              
+              // If we get here, save was successful
+              // Dialog will be closed by parent's Navigator.pop()
+              // This gives time for the state update
+              if (mounted) {
+                setState(() => isSaving = false);
+              }
+            } catch (e) {
+              if (mounted) {
+                setState(() => isSaving = false);
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text('Error: $e'),
+                    backgroundColor: Colors.red,
+                    duration: const Duration(seconds: 2),
+                    behavior: SnackBarBehavior.floating,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                  ),
+                );
+              }
             }
           },
-          child: Text(widget.isEditing ? 'Update' : 'Save'),
+          child: isSaving
+            ? const SizedBox(
+                height: 16,
+                width: 16,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              )
+            : Text(widget.isEditing ? 'Update' : 'Save'),
         ),
       ],
     );
